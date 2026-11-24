@@ -378,7 +378,7 @@ test('a workspace of a paired server in focus: state, tabs and assign run on tha
   const main = await import('./main')
   const calls: [string, string, unknown][] = []
   const real = { ...main.sys }
-  main.sys.environments = async () => ['env0', 'env1']
+  main.sys.environments = async () => [{ id: 'env0', name: 'Off' }, { id: 'env1', name: 'PegoBox' }]
   main.sys.remote = async (env, method, input) => {
     calls.push([env, method, input])
     if (env === 'env0') throw new Error('offline')
@@ -396,10 +396,12 @@ test('a workspace of a paired server in focus: state, tabs and assign run on tha
   const worker = await mountWorker(main, { host })
   // A local workspace in focus: the servers are not asked.
   await worker.emit('workspace.changed', { context: { workspaceId: 'r::/wt/a', branch: '', displayName: 'a', terminals: [] } })
-  await worker.request('accounts.state', {})
+  const here = (await worker.request('accounts.state', {})) as { host: { remote: boolean } }
+  assert.equal(here.host.remote, false)
   assert.deepEqual(calls, [])
   await worker.emit('workspace.changed', { context: { workspaceId: 'r1::/srv/x', branch: '', displayName: 'srv', terminals: [{ id: 'term_s', title: 'Mine' }] } })
-  const state = (await worker.request('accounts.state', {})) as { currentIds: string[]; tabs: { terminalId: string; title: string; accountId: string }[] }
+  const state = (await worker.request('accounts.state', {})) as { host: object; currentIds: string[]; tabs: { terminalId: string; title: string; accountId: string }[] }
+  assert.deepEqual(state.host, { name: 'PegoBox', remote: true })
   assert.deepEqual(state.currentIds, ['S1'])
   assert.deepEqual(state.tabs, [{ terminalId: 'term_s', title: 'Mine', accountId: 'p9' }])
   await worker.request('accounts.assign', { provider: 'claude', path: '/srv/x', accountId: 'p9' })

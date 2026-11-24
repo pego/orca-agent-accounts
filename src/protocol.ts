@@ -50,6 +50,8 @@ declare module 'orca' {
         tabs: TabInfo[]
         /** Mark a workspace trusted in its assigned Claude account at launch (default on). */
         trust: boolean
+        /** Where these accounts and tabs are: this machine, or a paired Orca server (`remote`). */
+        host: { name: string; remote: boolean }
       }
     }
     'accounts.assign': {

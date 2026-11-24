@@ -38,6 +38,7 @@ type State = {
   currentIds: string[]
   tabs: TabInfo[]
   trust: boolean
+  host: { name: string; remote: boolean }
 }
 
 /** Select refuses an empty-string option value, so "no assignment" gets a sentinel. */
@@ -278,9 +279,12 @@ function FocusedWorkspace(props: { ws: Workspace; s: State; ambiguous: boolean; 
         <Text weight="semibold" truncate>
           {ambiguous ? `${ws.name} in ${repoName(ws.repo)}` : ws.name}
         </Text>
-        <Text muted size="xs" truncate>
-          {ws.branch && ws.branch !== ws.name ? `${repoName(ws.repo)} · ${ws.branch}` : repoName(ws.repo)}
-        </Text>
+        <Row gap="sm" align="center">
+          <Badge tone={s.host.remote ? 'accent' : 'neutral'}>{s.host.name}</Badge>
+          <Text muted size="xs" truncate>
+            {ws.branch && ws.branch !== ws.name ? `${repoName(ws.repo)} · ${ws.branch}` : repoName(ws.repo)}
+          </Text>
+        </Row>
         <Text muted size="xs">
           New agents started from Orca in this workspace run on the account picked here.
         </Text>

@@ -28,7 +28,8 @@ const state = {
   assignments: { claude: { 'repo:/r/ops': 'p1', '/r/app/.worktrees/fix-x': 'p1' }, codex: {} },
   currentIds: ['w2'],
   tabs: [{ terminalId: 'term_1', title: 'fix-x agent', accountId: '' }],
-  trust: true
+  trust: true,
+  host: { name: 'laptop', remote: false }
 }
 
 const withCodex = {
@@ -77,6 +78,7 @@ export default defineCheck({
       }
     }
   },
+  'paired server': { requests: { 'accounts.state': { ...state, host: { name: 'PegoBox', remote: true } } } },
   'not macOS': { requests: { 'accounts.state': { ...state, supported: false } } },
   'no focused workspace': { requests: { 'accounts.state': { ...state, currentIds: [] } } }
 })

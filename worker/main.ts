@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { execFile } from 'node:child_process'
-import { homedir } from 'node:os'
+import { homedir, hostname } from 'node:os'
 import { promisify } from 'node:util'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { Activate } from 'orca/worker'
@@ -126,12 +126,14 @@ export const sys = {
     }
   },
   stop: (pid: number): void => process.kill(pid, 'SIGTERM'),
-  /** Ids of the paired servers saved on this machine (`orca environment list`: id, name, address). */
-  environments: async (): Promise<string[]> =>
+  /** Paired servers saved on this machine (`orca environment list`: id, name, address). */
+  environments: async (): Promise<{ id: string; name: string }[]> =>
     (await promisify(execFile)(ORCA_CLI, ['environment', 'list'])).stdout
       .split('\n')
-      .map((line) => /^([0-9a-f-]{36})\s/.exec(line)?.[1])
-      .filter((id): id is string => !!id),
+      .flatMap((line) => {
+        const m = /^([0-9a-f-]{36})\s+(.*?)(?:\s+\S+:\/\/\S+)?\s*$/.exec(line)
+        return m ? [{ id: m[1], name: m[2] || m[1] }] : []
+      }),
   /**
    * Run one of this plugin's handlers on a paired Orca server, through the `orca` CLI's saved
    * environment of that id. The server must have the plugin loaded with `orca plugin dev load`
@@ -501,22 +503,22 @@ const activate: Activate = async (orca) => {
     const focused = pathOf(current?.workspaceId ?? null, folders)
     server = null
     if (focused && !list.some((w) => w.path === focused)) {
-      const owners: [string, any][] = []
+      const owners: [{ id: string; name: string }, any][] = []
       const envs = await sys.environments().catch((e) => (orca.log(`environments: ${String(e)}`), []))
-      orca.log(`${focused} is not local; servers: ${envs.join(' ') || 'none'}`)
       for (const env of envs) {
-        const state = await sys.remote(env, 'accounts.state', {}).catch((e) => (orca.log(`${env}: ${String(e).slice(0, 300)}`), null))
+        const state = await sys.remote(env.id, 'accounts.state', {}).catch((e) => (orca.log(`${env.id}: ${String(e).slice(0, 300)}`), null))
         if (state?.workspaces?.some((w: Workspace) => w.path === focused)) owners.push([env, state])
       }
       // Two servers with the same path: guess nothing.
       if (owners.length === 1) {
-        server = owners[0][0]
+        server = owners[0][0].id
         const state = owners[0][1]
         const all = await sys.remote(server, 'accounts.tabs', {})
         const titles = new Map(terminals.map((t) => [t.id, t.title ?? '']))
         // The server's own focus is not ours: ours is the workspace at this path.
         return {
           ...state,
+          host: { name: owners[0][0].name, remote: true },
           currentIds: state.workspaces.filter((w: Workspace) => w.path === focused).map((w: Workspace) => w.id),
           tabs: all.tabs
             .filter((t: { path: string }) => t.path === focused)
@@ -540,6 +542,7 @@ const activate: Activate = async (orca) => {
     return {
       tabs,
       supported: SUPPORTED,
+      host: { name: hostname(), remote: false },
       accounts: { claude: listAccounts('claude'), codex: listAccounts('codex') },
       workspaces: list,
       assignments,

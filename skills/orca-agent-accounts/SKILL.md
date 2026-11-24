@@ -60,7 +60,7 @@ orca plugin dev request local.agent-accounts accounts.tabs | jq '.tabs'
 
 | Handler | Input | Result | Does |
 |---|---|---|---|
-| `accounts.state` | `{}` | `supported`, `accounts`, `workspaces`, `assignments`, `trust`, plus the focused workspace's `currentIds` and `tabs` | Read everything |
+| `accounts.state` | `{}` | `supported`, `host` (`{ name, remote }`: this machine, or the paired Orca server it shows), `accounts`, `workspaces`, `assignments`, `trust`, plus the focused workspace's `currentIds` and `tabs` | Read everything |
 | `accounts.tabs` | `{}` | `tabs` (all Claude tabs on this Mac) | Read |
 | `accounts.newTab` | `provider` (`claude`/`codex`), `path` or `workspaceId`, `accountId` (`null` = default), optional `prompt` | `terminalId` of the new tab | Opens one agent tab on that account; the repo's setting is untouched |
 | `accounts.moveTab` | `terminalId`, `accountId` | `terminalId` of the new tab | Stops that tab's Claude, resumes its conversation in a new tab on the account, closes the old tab. Claude only |
