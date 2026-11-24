@@ -373,3 +373,43 @@ test('agents: tabs everywhere, newTab by a path inside the workspace with a prom
   Object.assign(main.sys, real)
   await worker.deactivate()
 })
+
+test('a workspace of a paired server in focus: state, tabs and assign run on that server', async () => {
+  const main = await import('./main')
+  const calls: [string, string, unknown][] = []
+  const real = { ...main.sys }
+  main.sys.environments = async () => ['env0', 'env1']
+  main.sys.remote = async (env, method, input) => {
+    calls.push([env, method, input])
+    if (env === 'env0') throw new Error('offline')
+    if (method === 'accounts.tabs') {
+      return { tabs: [{ terminalId: 'term_s', name: 'S', path: '/srv/x', accountId: 'p9' }, { terminalId: 'term_o', name: 'O', path: '/srv/other', accountId: '' }] }
+    }
+    // The server's own focus is another workspace.
+    if (method === 'accounts.state') return { supported: true, accounts: {}, trust: true, assignments: {}, tabs: [], workspaces: [{ id: 'S1', path: '/srv/x' }, { id: 'S2', path: '/srv/other' }], currentIds: ['S2'] }
+    return { ok: true }
+  }
+  const host = mockHost({
+    storage: { assignments: { claude: {}, codex: {} } },
+    results: { 'workspace.list': { workspaces: listed, truncated: false }, 'statusBar.update': { ok: true } }
+  })
+  const worker = await mountWorker(main, { host })
+  // A local workspace in focus: the servers are not asked.
+  await worker.emit('workspace.changed', { context: { workspaceId: 'r::/wt/a', branch: '', displayName: 'a', terminals: [] } })
+  await worker.request('accounts.state', {})
+  assert.deepEqual(calls, [])
+  await worker.emit('workspace.changed', { context: { workspaceId: 'r1::/srv/x', branch: '', displayName: 'srv', terminals: [{ id: 'term_s', title: 'Mine' }] } })
+  const state = (await worker.request('accounts.state', {})) as { currentIds: string[]; tabs: { terminalId: string; title: string; accountId: string }[] }
+  assert.deepEqual(state.currentIds, ['S1'])
+  assert.deepEqual(state.tabs, [{ terminalId: 'term_s', title: 'Mine', accountId: 'p9' }])
+  await worker.request('accounts.assign', { provider: 'claude', path: '/srv/x', accountId: 'p9' })
+  assert.deepEqual(calls.at(-1), ['env1', 'accounts.assign', { provider: 'claude', path: '/srv/x', accountId: 'p9' }])
+  // Focus back on a local workspace: handlers are local again.
+  await worker.emit('workspace.changed', { context: { workspaceId: 'r::/wt/a', branch: '', displayName: 'a', terminals: [] } })
+  await worker.request('accounts.state', {})
+  const n = calls.length
+  await worker.request('accounts.tabs', {})
+  assert.equal(calls.length, n)
+  Object.assign(main.sys, real)
+  await worker.deactivate()
+})

@@ -163,8 +163,13 @@ Orca gives plugins no hook for these, so they use Orca's own account setting:
 Linux: Orca's folder is `$XDG_CONFIG_HOME/orca` (`~/.config/orca`). `ORCA_USER_DATA_PATH`, when set,
 overrides it. A paired Orca server (a client machine connected to it) runs the hook and this plugin
 itself, so install the plugin on the server; launches the client starts there use the assigned
-account. The client's own panel does not show a server's plugins, and Move and the prompt of
-New tab need the workspace to be focused on the server's own window.
+account. Move and the prompt of New tab need the workspace to be focused on the server's own window.
+
+To use the panel from the client: load this plugin on the client too (`orca plugin dev load .`).
+With a server workspace in focus, the panel shows and edits the server's accounts, assignments and
+tabs by running the `orca` CLI against the server's saved environment (`orca environment list`).
+The server needs the plugin loaded with `orca plugin dev load` (Orca refuses `dev request` for
+installed plugins) and the client needs `orca` at `/usr/local/bin/orca` (macOS) or on PATH.
 
 Also:
 

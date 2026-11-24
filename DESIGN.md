@@ -45,6 +45,7 @@ UI, without files in the worktree.
 | 15 | `newTab` types the prompt itself once the tab's `sessions/<pid>.json` exists, plus 1.5 s | Orca's `agent.launch` `prompt` is sent before the agent runs and is dropped (`agent_launch_terminal_not_running_agent`) |
 | 16 | Status bar lists every Claude tab of the focused workspace by account; 20 s `ps` tick; tooltip fitted to 256 chars | Orca gives no focused-tab id and no agent start/exit event; it rejects a longer tooltip |
 | 17 | Agent access = `orca plugin dev request` on a dev-loaded folder; no socket or CLI of our own | Orca refuses `dev request` for installed plugins and has no other CLI route; a second entry point would need its own access control |
+| 18 | Client side of a paired server: when the focused workspace's path is not in our own `workspace.list` (the Mac's list has none of a server's, and its focus id is only `<repo>::<path>`), ask each saved server (`orca environment list`) with `orca plugin dev request local.agent-accounts accounts.state --environment <id>`; the one server that lists the path owns it, and every handler runs there until the next state. The panel's focus (the path) and tab titles stay ours | a desktop's panels read its own plugins only; the server's focus is its own window's, not the client's. Needs the `orca` CLI (`/usr/local/bin/orca` on macOS) and the plugin loaded with `dev load` on the server. The worker runs the CLI: access beyond the manifest's capabilities, as `ps` already is. Two servers with the path: no guess |
 
 ## Not covered (no hook in Orca)
 

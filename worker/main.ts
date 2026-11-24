@@ -95,6 +95,8 @@ const SPEC: Record<
 }
 const homeOf = (p: Provider, accountId: string) => join(SPEC[p].root, accountId, 'home')
 
+const ORCA_CLI = process.platform === 'darwin' ? '/usr/local/bin/orca' : 'orca'
+
 /** Process access, swapped out by the tests. */
 export const sys = {
   /** `ps` output. A nonzero exit (`-p` with a pid that has just exited) still yields what it printed. */
@@ -123,7 +125,29 @@ export const sys = {
       return false
     }
   },
-  stop: (pid: number): void => process.kill(pid, 'SIGTERM')
+  stop: (pid: number): void => process.kill(pid, 'SIGTERM'),
+  /** Ids of the paired servers saved on this machine (`orca environment list`: id, name, address). */
+  environments: async (): Promise<string[]> =>
+    (await promisify(execFile)(ORCA_CLI, ['environment', 'list'])).stdout
+      .split('\n')
+      .map((line) => /^([0-9a-f-]{36})\s/.exec(line)?.[1])
+      .filter((id): id is string => !!id),
+  /**
+   * Run one of this plugin's handlers on a paired Orca server, through the `orca` CLI's saved
+   * environment of that id. The server must have the plugin loaded with `orca plugin dev load`
+   * (Orca refuses `dev request` for installed plugins).
+   */
+  remote: async (environment: string, method: string, input: unknown): Promise<any> =>
+    JSON.parse(
+      (
+        await promisify(execFile)(
+          ORCA_CLI,
+          ['plugin', 'dev', 'request', 'local.agent-accounts', method, '--environment', environment,
+           '--timeout-ms', '60000', '--data', JSON.stringify(input ?? {})],
+          { maxBuffer: 16 << 20 }
+        )
+      ).stdout
+    )
 }
 
 /**
@@ -308,7 +332,15 @@ const activate: Activate = async (orca) => {
   let trust = (await orca.storage.get('trust')) !== false
   const folders = new Map<string, string>()
   const remotePaths = new Set<string>()
-  let current: { branch: string; displayName: string } | null = null
+  /** Environment id of the server the panel last showed; the handlers then run there. */
+  let server: string | null = null
+  // ponytail: one flag, set by the last accounts.state; a call from elsewhere (an agent) between two
+  // panel refreshes follows the panel's last view. Pass the host in the input if that ever bites.
+  const handle = ((name: string, fn: (input: any, ctx: any) => unknown) =>
+    orca.panels.handle(name as any, (input: any, ctx: any) =>
+      server ? sys.remote(server, name, input) : fn(input, ctx)
+    )) as typeof orca.panels.handle
+  let current: { branch: string; displayName: string; workspaceId?: string } | null = null
   let terminals: { id: string; title?: string }[] = []
 
   async function workspaces(): Promise<Workspace[]> {
@@ -384,7 +416,7 @@ const activate: Activate = async (orca) => {
   })
 
   orca.events.on('workspace.changed', async ({ context }) => {
-    current = context ? { branch: context.branch, displayName: context.displayName } : null
+    current = context ? { branch: context.branch, displayName: context.displayName, workspaceId: context.workspaceId } : null
     terminals = context?.terminals ?? []
     await refreshStatus()
     // A new tab's Claude writes its session file a moment after the terminal opens.
@@ -440,7 +472,7 @@ const activate: Activate = async (orca) => {
   })
 
   // Every Claude tab on this Mac, for agents: the panel only lists the focused workspace's.
-  orca.panels.handle('accounts.tabs', async () => {
+  handle('accounts.tabs', async () => {
     const list = await workspaces()
     const labels = new Map(listAccounts('claude').map((a) => [a.id, a.label]))
     return {
@@ -463,6 +495,39 @@ const activate: Activate = async (orca) => {
 
   orca.panels.handle('accounts.state', async () => {
     const list = await workspaces()
+    // The focused workspace is not one of ours (the Mac's workspace.list has none of a paired
+    // server's): find the saved server that lists its path, and show that server's accounts,
+    // assignments and tabs. Its id here is only `<repo>::<path>`, with no host.
+    const focused = pathOf(current?.workspaceId ?? null, folders)
+    server = null
+    if (focused && !list.some((w) => w.path === focused)) {
+      const owners: [string, any][] = []
+      const envs = await sys.environments().catch((e) => (orca.log(`environments: ${String(e)}`), []))
+      orca.log(`${focused} is not local; servers: ${envs.join(' ') || 'none'}`)
+      for (const env of envs) {
+        const state = await sys.remote(env, 'accounts.state', {}).catch((e) => (orca.log(`${env}: ${String(e).slice(0, 300)}`), null))
+        if (state?.workspaces?.some((w: Workspace) => w.path === focused)) owners.push([env, state])
+      }
+      // Two servers with the same path: guess nothing.
+      if (owners.length === 1) {
+        server = owners[0][0]
+        const state = owners[0][1]
+        const all = await sys.remote(server, 'accounts.tabs', {})
+        const titles = new Map(terminals.map((t) => [t.id, t.title ?? '']))
+        // The server's own focus is not ours: ours is the workspace at this path.
+        return {
+          ...state,
+          currentIds: state.workspaces.filter((w: Workspace) => w.path === focused).map((w: Workspace) => w.id),
+          tabs: all.tabs
+            .filter((t: { path: string }) => t.path === focused)
+            .map((t: { terminalId: string; name: string; accountId: string }) => ({
+              terminalId: t.terminalId,
+              title: titles.get(t.terminalId) || t.name || 'Claude',
+              accountId: t.accountId
+            }))
+        }
+      }
+    }
     const here = new Set(focusedCandidates(list, current).map((w) => w.path))
     const titles = new Map(terminals.map((t) => [t.id, t.title ?? '']))
     const tabs = (await claudeTabs().catch(() => []))
@@ -493,7 +558,7 @@ const activate: Activate = async (orca) => {
     }
   }
 
-  orca.panels.handle('accounts.newTab', async ({ provider, workspaceId, path, accountId, prompt }) => {
+  handle('accounts.newTab', async ({ provider, workspaceId, path, accountId, prompt }) => {
     checkAccount(provider, accountId)
     if (prompt !== undefined && typeof prompt !== 'string') throw new Error('prompt must be a string')
     const list = await workspaces()
@@ -505,7 +570,7 @@ const activate: Activate = async (orca) => {
   // Moving = stop the tab's Claude, then a new tab on the account resuming the same conversation.
   // Two Claudes writing one transcript would corrupt it, so nothing opens until the old one is gone.
   const moving = new Set<string>()
-  orca.panels.handle('accounts.moveTab', async ({ terminalId, accountId }) => {
+  handle('accounts.moveTab', async ({ terminalId, accountId }) => {
     checkAccount('claude', accountId)
     const found = (await claudeTabs()).filter((t) => t.terminalId === terminalId)
     if (found.length === 0) throw new Error('No running Claude conversation in that tab.')
@@ -608,7 +673,7 @@ const activate: Activate = async (orca) => {
     return false
   }
 
-  orca.panels.handle('accounts.setTrust', async ({ on }) => {
+  handle('accounts.setTrust', async ({ on }) => {
     await orca.storage.set('trust', on === true)
     trust = on === true
     return { ok: true as const }
@@ -619,7 +684,7 @@ const activate: Activate = async (orca) => {
 
   // Serialized: the panel and an agent's `dev request` may write at once.
   let writes: Promise<unknown> = Promise.resolve()
-  orca.panels.handle('accounts.assign', ({ provider, path, repo, accountId }) => {
+  handle('accounts.assign', ({ provider, path, repo, accountId }) => {
     const run = writes.then(async () => {
       if (!PROVIDERS.includes(provider)) throw new Error(`unknown provider ${provider}`)
       const key = repo ? REPO + repo : path
