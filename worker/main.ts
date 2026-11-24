@@ -16,9 +16,14 @@ import {
 } from '../src/protocol'
 import { grantTrust } from './trust'
 
-/** Orca's app data folder. macOS only: the worker cannot see Orca's own path, so others are not guessed. */
-const SUPPORTED = process.platform === 'darwin'
-const ORCA_DATA = join(homedir(), 'Library/Application Support/orca')
+/** Orca's app data folder (Electron userData). Windows is not covered: its path is not guessed. */
+const SUPPORTED = process.platform === 'darwin' || process.platform === 'linux'
+// ORCA_USER_DATA_PATH: a server started with --user-data (Orca sets it for its own hooks and CLI).
+const ORCA_DATA =
+  process.env.ORCA_USER_DATA_PATH ||
+  (process.platform === 'darwin'
+    ? join(homedir(), 'Library/Application Support/orca')
+    : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca'))
 
 function readJson(path: string): any {
   try {
@@ -94,7 +99,16 @@ const homeOf = (p: Provider, accountId: string) => join(SPEC[p].root, accountId,
 export const sys = {
   /** `ps` output. A nonzero exit (`-p` with a pid that has just exited) still yields what it printed. */
   ps: async (args: string[]): Promise<string> =>
-    promisify(execFile)('ps', args, { maxBuffer: 16 << 20 }).then(
+    // procps `ps -E` is not "show environment"; read the named pids' /proc/<pid>/environ (same lines).
+    process.platform === 'linux' && args[0] === '-E'
+      ? args.at(-1)!.split(',').map((pid) => {
+          try {
+            return `${pid} ${readFileSync(`/proc/${pid}/environ`, 'utf8').replaceAll('\0', ' ')}`
+          } catch {
+            return ''
+          }
+        }).join('\n')
+      : promisify(execFile)('ps', args, { maxBuffer: 16 << 20 }).then(
       (r) => r.stdout,
       (e: { stdout?: string }) => {
         if (typeof e.stdout === 'string') return e.stdout

@@ -5,7 +5,9 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 
 // Fake HOME with Orca account folders, set before the worker module reads homedir().
 const home = mkdtempSync(join(tmpdir(), 'aa-'))
-const data = join(home, 'Library/Application Support/orca')
+delete process.env.XDG_CONFIG_HOME
+delete process.env.ORCA_USER_DATA_PATH
+const data = join(home, process.platform === 'darwin' ? 'Library/Application Support/orca' : '.config/orca')
 const claude = (id: string, email?: string) => {
   mkdirSync(join(data, 'claude-profiles', id, 'home'), { recursive: true })
   if (email) {

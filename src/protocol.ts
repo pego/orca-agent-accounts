@@ -39,7 +39,7 @@ declare module 'orca' {
     'accounts.state': {
       input: Record<string, never>
       output: {
-        /** False off macOS: Orca's account folders are only located there. */
+        /** False off macOS and Linux: Orca's account folders are only located there. */
         supported: boolean
         accounts: Record<Provider, Account[]>
         workspaces: Workspace[]

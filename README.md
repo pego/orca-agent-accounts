@@ -7,7 +7,7 @@ run on: per repo, per workspace, or per tab. Work repos on your work login, side
 personal one, with no `.envrc` or other file in the worktree. Your agents can do the same through
 the `orca` CLI.
 
-**macOS only.** Claude tested live on Orca 1.4.255. **Codex support is experimental**: it has not
+**macOS and Linux.** Claude tested live on Orca 1.4.255. **Codex support is experimental**: it has not
 been tested end to end with a real second Codex account. This is a community plugin: the Orca
 plugin directory shows it as "Community · unreviewed", meaning it passed the directory's automatic
 checks but nobody at Orca has reviewed it.
@@ -158,7 +158,13 @@ Orca gives plugins no hook for these, so they use Orca's own account setting:
 - chat (non-terminal) sessions;
 - resumed sessions, and tabs Orca restores after a restart (a moved tab included);
 - `orca terminal create --command "claude ..."` and agents typed into a plain shell;
-- workspaces on another host (SSH, WSL).
+- workspaces on an SSH or WSL host: the hook runs on your desktop, the account folders are not on the host.
+
+Linux: Orca's folder is `$XDG_CONFIG_HOME/orca` (`~/.config/orca`). `ORCA_USER_DATA_PATH`, when set,
+overrides it. A paired Orca server (a client machine connected to it) runs the hook and this plugin
+itself, so install the plugin on the server; launches the client starts there use the assigned
+account. The client's own panel does not show a server's plugins, and Move and the prompt of
+New tab need the workspace to be focused on the server's own window.
 
 Also:
 
@@ -188,7 +194,7 @@ Also:
 
 | Problem | Fix |
 |---|---|
-| Panel says "macOS only for now" | Not supported on this system |
+| Panel says "macOS and Linux only for now" | Not supported on this system |
 | A launch is refused: "account … is signed out" | Sign in to that account in Orca's settings, or pick another |
 | A tab started on the wrong account | It was a chat, a restored tab, or started with `orca terminal create --command`; see [Limits](#limits). Use **Move** |
 | **Move** says "The old Claude would not stop" | Nothing else changed. Quit that Claude by hand, then use **New tab on** |

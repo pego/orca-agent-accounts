@@ -28,7 +28,7 @@ orca plugin list | grep agent-accounts
   plugins. Tell the person; they can uninstall it and load a clone instead (README, "Agent
   access"). Do not do that yourself.
 - Not listed: the plugin is not installed. Stop and tell the person.
-- macOS only. `supported: false` from `accounts.state` means nothing will work on this machine.
+- macOS and Linux only. `supported: false` from `accounts.state` means nothing will work on this machine.
 
 ## 1. Find ids
 
@@ -137,6 +137,7 @@ only and wins over the repo. Running tabs keep their account; use `moveTab` for 
 | `The old Claude would not stop, so no new tab was opened` | Nothing changed except a stop attempt. Tell the person |
 | `… continue it with: claude --resume <id>` | The old Claude stopped but the new tab failed. Give the person that command |
 | `… is on another host` | SSH and WSL workspaces are not supported |
+| `terminal is outside the active worktree` | Move and the New tab prompt need the workspace focused on this Orca (on a paired server, its own window) |
 | `unknown_method` | The plugin is older than this manual; check `orca plugin list` for 0.2.0 or later |
 
 ## 6. Limits
