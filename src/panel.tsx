@@ -1,8 +1,8 @@
 import {
   atom,
   Button,
+  Badge,
   Callout,
-  Card,
   Collapsible,
   Heading,
   IconButton,
@@ -115,40 +115,40 @@ async function moveTab(tab: TabInfo, value: string): Promise<void> {
 }
 
 /** Each Claude tab here, its account, and a picker to move its conversation to another. */
-function TabsCard(props: { s: State }) {
+function RunningTabs(props: { s: State }) {
   const { s } = props
   if (s.tabs.length === 0 || s.accounts.claude.length === 1) return null
   return (
-    <Card title="Claude tabs here" description="Move stops the tab's Claude, even mid-turn, and resumes the conversation in a new tab.">
-      <Stack gap="md">
-        {s.tabs.map((t) => {
-          const now = t.accountId || NONE
-          const value = read(movePick)[t.terminalId] ?? now
-          return (
-            <Stack key={t.terminalId} gap="xs">
-              <Text weight="medium" truncate>{t.title}</Text>
-              <Text muted size="xs" truncate>{`Now on ${labelOf(s, 'claude', t.accountId)}`}</Text>
-              <Row gap="sm" align="end">
-                <Select
-                  label={`Account for ${t.title}`}
-                  labelHidden
-                  value={value}
-                  options={accountOptions(s, 'claude', labelOf(s, 'claude', ''), value)}
-                  onChange={(v) => set(movePick, { ...read(movePick), [t.terminalId]: String(v) })}
-                />
-                <Button
-                  icon="next"
-                  disabled={value === now || read(moving) !== null}
-                  onPress={() => void moveTab(t, value)}
-                >
-                  Move
-                </Button>
-              </Row>
-            </Stack>
-          )
-        })}
-      </Stack>
-    </Card>
+    <Stack gap="sm">
+      <Heading level={3}>Running Claude tabs</Heading>
+      {s.tabs.map((t) => {
+        const now = t.accountId || NONE
+        const value = read(movePick)[t.terminalId] ?? now
+        return (
+          <Stack key={t.terminalId} gap="xs">
+            <Text size="sm" weight="medium" truncate>{t.title}</Text>
+            <Row gap="sm" align="center">
+              <Select
+                label={`Move ${t.title} to`}
+                labelHidden
+                value={value}
+                options={accountOptions(s, 'claude', labelOf(s, 'claude', ''), value)}
+                onChange={(v) => set(movePick, { ...read(movePick), [t.terminalId]: String(v) })}
+              />
+              <Button
+                size="sm"
+                icon="next"
+                tooltip="Stops this tab's Claude, even mid-turn, and resumes the conversation in a new tab on the picked account"
+                disabled={value === now || read(moving) !== null}
+                onPress={() => void moveTab(t, value)}
+              >
+                Move
+              </Button>
+            </Row>
+          </Stack>
+        )
+      })}
+    </Stack>
   )
 }
 
@@ -202,9 +202,9 @@ function RepoPicker(props: { p: Provider; repo: string; s: State; label: string 
 function effective(s: State, p: Provider, ws: Workspace) {
   const own = s.assignments[p][ws.path]
   const repo = s.assignments[p][REPO + ws.repo]
-  if (own) return { label: labelOf(s, p, own), source: 'Set for this workspace only' }
-  if (repo) return { label: labelOf(s, p, repo), source: `Set for all of ${repoName(ws.repo)}` }
-  return { label: labelOf(s, p, ''), source: 'Nothing picked here' }
+  if (own) return { label: labelOf(s, p, own), badge: 'Workspace', source: 'Picked for this workspace only' }
+  if (repo) return { label: labelOf(s, p, repo), badge: 'Repo', source: `Picked for all of ${repoName(ws.repo)}` }
+  return { label: labelOf(s, p, ''), badge: 'Default', source: 'Nothing picked: Orca decides' }
 }
 
 function ProviderSection(props: { p: Provider; ws: Workspace; s: State; count: number }) {
@@ -217,12 +217,15 @@ function ProviderSection(props: { p: Provider; ws: Workspace; s: State; count: n
   const pickValue = read(tabPick)[`${p}:${ws.id}`] ?? assigned
   return (
     <Stack gap="sm">
-      <Heading level={3}>{PROVIDER_NAME[p]}</Heading>
+      <Row justify="between" align="center">
+        <Heading level={3}>{PROVIDER_NAME[p]}</Heading>
+        <Badge tone={now.badge === 'Default' ? 'neutral' : 'accent'}>{now.badge}</Badge>
+      </Row>
       <Stack gap="none">
-        <Text weight="semibold" truncate>
+        <Text size="sm" weight="medium" truncate>
           {now.label}
         </Text>
-        <Text muted size="sm">
+        <Text muted size="xs">
           {now.source}
         </Text>
       </Stack>
@@ -232,20 +235,9 @@ function ProviderSection(props: { p: Provider; ws: Workspace; s: State; count: n
         </Text>
       ) : (
         <>
-          <Row gap="sm" align="end">
-            <Select
-              label="New tab on"
-              value={pickValue}
-              options={accountOptions(s, p, labelOf(s, p, ''), pickValue)}
-              onChange={(v) => set(tabPick, { ...read(tabPick), [`${p}:${ws.id}`]: String(v) })}
-            />
-            <Button icon="add" onPress={() => void newTab(p, ws, pickValue)}>
-              {`${PROVIDER_NAME[p]} tab`}
-            </Button>
-          </Row>
-          <RepoPicker p={p} repo={ws.repo} s={s} label={`Whole repo (${plural(count, 'workspace')})`} />
+          <RepoPicker p={p} repo={ws.repo} s={s} label={`Account for the whole repo (${plural(count, 'workspace')})`} />
           {canOverride ? (
-            <Collapsible title="Different account for just this workspace" defaultOpen={own !== NONE}>
+            <Collapsible title="Only for this workspace" defaultOpen={own !== NONE}>
               <Select
                 label={`${PROVIDER_NAME[p]} account for this workspace only`}
                 labelHidden
@@ -255,6 +247,17 @@ function ProviderSection(props: { p: Provider; ws: Workspace; s: State; count: n
               />
             </Collapsible>
           ) : null}
+          <Row gap="sm" align="end">
+            <Select
+              label="Open one new tab on"
+              value={pickValue}
+              options={accountOptions(s, p, labelOf(s, p, ''), pickValue)}
+              onChange={(v) => set(tabPick, { ...read(tabPick), [`${p}:${ws.id}`]: String(v) })}
+            />
+            <Button icon="add" onPress={() => void newTab(p, ws, pickValue)}>
+              Open
+            </Button>
+          </Row>
           {p === 'codex' ? (
             <Text muted size="xs">
               Experimental: for a Codex account picked here, Orca skips its folder trust and status
@@ -267,25 +270,34 @@ function ProviderSection(props: { p: Provider; ws: Workspace; s: State; count: n
   )
 }
 
-function FocusedCard(props: { ws: Workspace; s: State; ambiguous: boolean; count: number }) {
+function FocusedWorkspace(props: { ws: Workspace; s: State; ambiguous: boolean; count: number }) {
   const { ws, s, ambiguous, count } = props
   return (
-    <Card title={ambiguous ? `${ws.name} in ${repoName(ws.repo)}` : ws.name}>
+    <Stack gap="md">
+      <Stack gap="none">
+        <Text weight="semibold" truncate>
+          {ambiguous ? `${ws.name} in ${repoName(ws.repo)}` : ws.name}
+        </Text>
+        <Text muted size="xs" truncate>
+          {ws.branch && ws.branch !== ws.name ? `${repoName(ws.repo)} · ${ws.branch}` : repoName(ws.repo)}
+        </Text>
+        <Text muted size="xs">
+          New agents started from Orca in this workspace run on the account picked here.
+        </Text>
+      </Stack>
       {ws.remote ? (
         <Text muted size="sm">
-          This workspace is on another host. Accounts can only be picked for workspaces on this Mac.
+          This workspace is on another host. Accounts can only be picked for workspaces on this machine.
         </Text>
       ) : (
-        <Stack gap="md">
-          {PROVIDERS.map((p, i) => (
-            <Stack key={p} gap="md">
-              {i > 0 ? <Separator /> : null}
-              <ProviderSection p={p} ws={ws} s={s} count={count} />
-            </Stack>
-          ))}
-        </Stack>
+        PROVIDERS.map((p) => (
+          <Stack key={p} gap="md">
+            <Separator />
+            <ProviderSection p={p} ws={ws} s={s} count={count} />
+          </Stack>
+        ))
       )}
-    </Card>
+    </Stack>
   )
 }
 
@@ -294,7 +306,7 @@ function InUseRow(props: { p: Provider; title: string; detail: string; target: T
   return (
     <Row gap="sm" align="center" justify="between">
       <Stack gap="none">
-        <Text weight="medium" truncate>
+        <Text size="sm" weight="medium" truncate>
           {title}
         </Text>
         <Text muted size="xs" truncate>
@@ -376,20 +388,21 @@ export default function Panel() {
         </Callout>
       ) : null}
       {focused.map((ws) => (
-        <FocusedCard key={ws.id} ws={ws} s={s} ambiguous={focused.length > 1} count={count(ws.repo)} />
+        <FocusedWorkspace key={ws.id} ws={ws} s={s} ambiguous={focused.length > 1} count={count(ws.repo)} />
       ))}
-      <TabsCard s={s} />
+      <RunningTabs s={s} />
       {focused.length === 0 ? (
         <Callout tone="neutral">Focus a workspace to pick its accounts.</Callout>
       ) : null}
 
-      <Heading level={2}>In use</Heading>
+      <Separator />
+      <Heading level={3}>All assignments</Heading>
       <Stack gap="sm">
         {rows.map((r) => (
           <InUseRow key={r.key} p={r.p} title={r.title} detail={r.detail} target={r.target} />
         ))}
         {PROVIDERS.map((p) => (
-          <Text key={p} muted size="sm">
+          <Text key={p} muted size="xs">
             {`${PROVIDER_NAME[p]}: ${rows.some((r) => r.p === p) ? 'everything else' : 'everything'} → ${labelOf(s, p, '')}`}
           </Text>
         ))}
@@ -408,7 +421,7 @@ export default function Panel() {
             />
             {matches.slice(0, MAX_RESULTS).map((r) => (
               <Stack key={r} gap="xs">
-                <Text weight="medium">{`${repoName(r)} (${plural(count(r), 'workspace')})`}</Text>
+                <Text size="sm" weight="medium">{`${repoName(r)} (${plural(count(r), 'workspace')})`}</Text>
                 {pickable.map((p) => (
                   <RepoPicker key={p} p={p} repo={r} s={s} label={PROVIDER_NAME[p]} />
                 ))}
@@ -423,24 +436,36 @@ export default function Panel() {
         </Collapsible>
       ) : null}
 
-      <Separator />
-      <Switch
-        label="Trust workspaces for picked Claude accounts"
-        checked={s.trust}
-        onChange={(on) => void setTrust(on)}
-      />
-      <Text muted size="xs">
-        With an account selected in Orca's Claude switcher, Orca trusts new folders in that account
-        only, so a picked account would stop at Claude's trust prompt. This writes the trust there
-        too, even for repos set to "let agents ask" in Orca. Turn it off if you rely on that.
-      </Text>
-      <Text muted size="xs">
-        "New tab on" opens one agent tab on the account you pick, without changing the repo's
-        account; Orca's own + button cannot show a picker, so it is here. Accounts apply to Claude and
-        Codex agents Orca's launcher starts in a terminal. Running sessions keep
-        their account; move one with /resume in a new tab. Chats, resumed and restored tabs, `orca
-        terminal create --command`, and agents typed into a plain shell use Orca's own account setting.
-      </Text>
+      <Collapsible title="How it works">
+        <Stack gap="sm">
+          <Text muted size="xs">
+            A new agent started from Orca uses the account picked for its workspace, else for its
+            repo, else Orca's own setting.
+          </Text>
+          <Text muted size="xs">
+            A running session keeps its account. Move stops a Claude tab and resumes its conversation
+            in a new tab on another account.
+          </Text>
+          <Text muted size="xs">
+            Chats, resumed or restored tabs, `orca terminal create --command`, and agents typed into a
+            plain shell use Orca's own setting.
+          </Text>
+        </Stack>
+      </Collapsible>
+      <Collapsible title="Settings">
+        <Stack gap="sm">
+          <Switch
+            label="Trust workspaces for picked Claude accounts"
+            checked={s.trust}
+            onChange={(on) => void setTrust(on)}
+          />
+          <Text muted size="xs">
+            With an account selected in Orca's Claude switcher, Orca trusts new folders in that account
+            only. This writes the trust into the picked account too, even for repos set to "let agents
+            ask" in Orca. Turn it off if you rely on that.
+          </Text>
+        </Stack>
+      </Collapsible>
     </Stack>
   )
 }
