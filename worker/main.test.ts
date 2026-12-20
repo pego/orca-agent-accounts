@@ -142,6 +142,9 @@ test('a name shared across repos yields every match, never a guess', async () =>
   const list = [ws('a', 'r1'), ws('b', 'r2')]
   assert.equal(main.focusedCandidates(list, { branch: 'feat/x', displayName: 'feat-x' }).length, 2)
   assert.equal(main.focusedCandidates(list, null).length, 0)
+  const id = `repo-id::${list[0].path}`
+  for (const workspaceId of [id, list[0].id])
+    assert.deepEqual(main.focusedCandidates(list, { branch: 'feat/x', displayName: 'feat-x', workspaceId }), [list[0]])
 })
 
 test('assign: concurrent writes keep both keys; unknown accounts and workspaces are refused', async () => {

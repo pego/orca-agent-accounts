@@ -256,14 +256,18 @@ export function pathOf(workspaceId: string | null, folders: Map<string, string>)
 }
 
 /**
- * Workspaces that may be the focused one. `workspace.changed` carries only branch + name, and a
- * task slug is reused across repos, so this can return several; callers must not pick one.
+ * Workspaces that may be the focused one: the one `workspaceId` names, as a `workspace.list` id or
+ * a `<repo>::<path>`. Without such a match, branch + name; a name is reused across repos, so this
+ * can return several and callers must not pick one.
  */
 export function focusedCandidates(
   list: Workspace[],
-  c: { branch: string; displayName: string } | null
+  c: { branch: string; displayName: string; workspaceId?: string } | null
 ): Workspace[] {
   if (!c) return []
+  const path = pathOf(c.workspaceId ?? null, new Map())
+  const at = list.filter((w) => w.id === c.workspaceId || w.path === path)
+  if (at.length > 0) return at
   const named = list.filter((w) => w.name === c.displayName)
   const exact = named.filter((w) => (w.branch ?? '') === c.branch)
   return exact.length > 0 ? exact : named

@@ -35,7 +35,7 @@ UI, without files in the worktree.
 | 5 | `onError: pass` | a plugin bug must not stop automations; documented as a limit |
 | 6 | Hook reads in-memory caches only | the hook has a 2 s deadline |
 | 7 | Hook id `<repoId>::<path>[::workspace:<uuid>]` or `folder:<id>` -> path | the hook and workspace.list use different ids; path is the join |
-| 8 | Focused workspace may match several (name + branch only in `workspace.changed`) | the panel shows each candidate instead of guessing |
+| 8 | Focused workspace is the one `workspace.changed`'s `workspaceId` names (`workspace.list` id or `<repo>::<path>`); without a match, name + branch, which may match several | many repos have a `main`; on the fallback the panel shows each candidate instead of guessing |
 | 9 | macOS and Linux | the worker cannot see Orca's data path: `~/Library/Application Support/orca`, or `$XDG_CONFIG_HOME/orca` (default `~/.config/orca`) on Linux; Windows is not guessed. `ORCA_USER_DATA_PATH`, when set, wins (a server run with `--user-data`). A paired Orca server runs the hook and this worker itself, so the plugin must be installed on the server; SSH and WSL hosts still pass through (the hook runs on the desktop, the account folders are not on the host) Linux reads `/proc/<pid>/environ` of `claude` pids only, since procps `ps -E` does not print the environment |
 | 10 | Remote (hostId) workspaces pass through | the account folders are local |
 | 11 | `accounts.assign` accepts only listed account ids and workspaces | the id becomes a path |
