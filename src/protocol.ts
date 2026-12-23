@@ -94,6 +94,14 @@ declare module 'orca' {
       input: { terminalId: string; accountId: string | null }
       output: { terminalId: string }
     }
+    'accounts.force': {
+      /** Put a whole repo on one Claude account (null = default): set the repo's assignment, clear
+       *  its workspaces' own picks, and list its running Claude tabs that are on another account.
+       *  It moves nothing: call accounts.moveTab for each with the returned accountId.
+       *  `dryRun` changes nothing. */
+      input: { repo: string; accountId: string | null; dryRun?: boolean }
+      output: { accountId: string | null; tabs: { terminalId: string; title: string }[] }
+    }
     'accounts.setTrust': {
       input: { on: boolean }
       output: { ok: true }

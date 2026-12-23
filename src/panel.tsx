@@ -60,6 +60,7 @@ async function refresh(): Promise<void> {
 
 type Target = { path: string } | { repo: string }
 async function assign(provider: Provider, target: Target, value: string): Promise<void> {
+  set(plan, null)
   try {
     await plugin.request('accounts.assign', {
       provider,
@@ -113,6 +114,78 @@ async function moveTab(tab: TabInfo, value: string): Promise<void> {
   }
   set(moving, null)
   await refresh()
+}
+
+type Plan = { repo: string; accountId: string | null; tabs: { terminalId: string; title: string }[] }
+/** A "force the repo's account" waiting for confirmation: the tabs it would stop. */
+const plan = atom<Plan | null>(null)
+
+async function preview(repo: string, accountId: string | null): Promise<void> {
+  try {
+    const out = await plugin.request('accounts.force', { repo, accountId, dryRun: true })
+    set(plan, { repo, accountId, tabs: out.tabs })
+    set(saveError, null)
+  } catch (e) {
+    set(saveError, e instanceof Error ? e.message : String(e))
+  }
+}
+
+async function force({ repo, accountId }: Plan): Promise<void> {
+  set(plan, null)
+  set(moving, repo)
+  const failed: string[] = []
+  try {
+    // Asked again: tabs may have opened or closed since the preview.
+    const out = await plugin.request('accounts.force', { repo, accountId })
+    let moved = 0
+    for (const t of out.tabs) {
+      set(tabNote, `Moving ${t.title} (${moved + failed.length + 1} of ${out.tabs.length})…`)
+      try {
+        await plugin.request(
+          'accounts.moveTab',
+          { terminalId: t.terminalId, accountId: out.accountId },
+          { timeoutMs: 60_000 }
+        )
+        moved++
+      } catch (e) {
+        failed.push(`${t.title}: ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+    set(tabNote, `${repoName(repo)} is on the picked account; moved ${plural(moved, 'tab')}.`)
+    set(saveError, failed.length ? failed.join('\n') : null)
+  } catch (e) {
+    set(tabNote, null)
+    set(saveError, e instanceof Error ? e.message : String(e))
+  }
+  set(moving, null)
+  await refresh()
+}
+
+function ForceRepo(props: { repo: string; s: State }) {
+  const { repo, s } = props
+  const accountId = s.assignments.claude[REPO + repo] ?? null
+  const p = read(plan)
+  if (!p || p.repo !== repo) {
+    return (
+      <Button size="sm" disabled={read(moving) !== null} onPress={() => void preview(repo, accountId)}>
+        Force on all sessions…
+      </Button>
+    )
+  }
+  return (
+    <Stack gap="xs">
+      <Callout tone="warning">
+        {`All of ${repoName(repo)} goes to ${labelOf(s, 'claude', p.accountId ?? '')}; workspace-only Claude picks are cleared. ` +
+          (p.tabs.length
+            ? `Stops and resumes ${plural(p.tabs.length, 'Claude tab')}, even mid-turn: ${p.tabs.map((t) => t.title).join(', ')}.`
+            : 'No running tab needs to move.')}
+      </Callout>
+      <Row gap="sm">
+        <Button size="sm" onPress={() => void force(p)}>Confirm</Button>
+        <Button size="sm" onPress={() => set(plan, null)}>Cancel</Button>
+      </Row>
+    </Stack>
+  )
 }
 
 /** Each Claude tab here, its account, and a picker to move its conversation to another. */
@@ -237,6 +310,7 @@ function ProviderSection(props: { p: Provider; ws: Workspace; s: State; count: n
       ) : (
         <>
           <RepoPicker p={p} repo={ws.repo} s={s} label={`Account for the whole repo (${plural(count, 'workspace')})`} />
+          {p === 'claude' ? <ForceRepo repo={ws.repo} s={s} /> : null}
           {canOverride ? (
             <Collapsible title="Only for this workspace" defaultOpen={own !== NONE}>
               <Select
@@ -448,7 +522,8 @@ export default function Panel() {
           </Text>
           <Text muted size="xs">
             A running session keeps its account. Move stops a Claude tab and resumes its conversation
-            in a new tab on another account.
+            in a new tab on another account. Force does that for every Claude tab of the repo that is
+            on another account than the repo's.
           </Text>
           <Text muted size="xs">
             Chats, resumed or restored tabs, `orca terminal create --command`, and agents typed into a

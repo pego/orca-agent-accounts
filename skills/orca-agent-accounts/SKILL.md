@@ -65,6 +65,7 @@ orca plugin dev request local.agent-accounts accounts.tabs | jq '.tabs'
 | `accounts.newTab` | `provider` (`claude`/`codex`), `path` or `workspaceId`, `accountId` (`null` = default), optional `prompt` | `terminalId` of the new tab | Opens one agent tab on that account; the repo's setting is untouched |
 | `accounts.moveTab` | `terminalId`, `accountId` | `terminalId` of the new tab | Stops that tab's Claude, resumes its conversation in a new tab on the account, closes the old tab. Claude only |
 | `accounts.assign` | `provider`, `repo` (main checkout path) or `path` (one workspace), `accountId` (`null` clears) | `ok` | Sets the account every future launch there uses |
+| `accounts.force` | `repo`, `accountId` (`null` = default), optional `dryRun` | `accountId`, `tabs` (the repo's Claude tabs on another account) | Sets the repo's Claude account and clears its workspace picks; `dryRun` changes nothing. Moves no tab |
 | `accounts.setTrust` | `on` | `ok` | Switches the plugin's folder-trust writes on or off |
 
 `newTab` with a `prompt` waits until the new Claude has started, then types the prompt and
@@ -114,6 +115,16 @@ orca plugin dev request local.agent-accounts accounts.assign \
 `repo` is the main checkout, the folder that holds `.git` or `.bare`; `path` sets one worktree
 only and wins over the repo. Running tabs keep their account; use `moveTab` for those.
 
+Force a whole repo, running tabs included (ask the person first: every listed tab is stopped):
+
+```sh
+orca plugin dev request local.agent-accounts accounts.force \
+  --data '{"repo":"/path/to/main/checkout","accountId":"<id>"}'
+```
+
+Then run `moveTab` for each returned tab with the returned `accountId`, one at a time. If your own
+`$ORCA_TERMINAL_HANDLE` is in the list, move it last.
+
 ## 4. Rules
 
 - Moving a tab stops its Claude at once, mid-turn included: work in progress in that turn is cut
@@ -137,7 +148,7 @@ only and wins over the repo. Running tabs keep their account; use `moveTab` for 
 | `The old Claude would not stop, so no new tab was opened` | Nothing changed except a stop attempt. Tell the person |
 | `… continue it with: claude --resume <id>` | The old Claude stopped but the new tab failed. Give the person that command |
 | `… is on another host` | SSH and WSL workspaces are not supported |
-| `terminal is outside the active worktree` | Move and the New tab prompt need the workspace focused on this Orca (on a paired server, its own window) |
+| `terminal is outside the active worktree` | The New tab prompt needs the workspace focused on this Orca (on a paired server, its own window). Move outside it stops Claude with SIGTERM and leaves the old shell tab open |
 | `unknown_method` | The plugin is older than this manual; check `orca plugin list` for 0.2.0 or later |
 
 ## 6. Limits

@@ -600,12 +600,14 @@ const activate: Activate = async (orca) => {
         orca.host.call('terminal.sendText', { terminalId, text, enter })
       // Ctrl+C, not Esc + /exit: with vim mode on, Esc leaves insert mode and /exit is never typed.
       // The first press ends a turn or clears the prompt; a second one soon after quits Claude.
-      for (let i = 0; i < 4 && sys.alive(tab.pid); i++) {
-        await send('\x03')
-        await exited(tab.pid, 500)
+      // Orca types only into the focused worktree's terminals; elsewhere SIGTERM is the only stop.
+      let typed = true
+      for (let i = 0; typed && i < 4 && sys.alive(tab.pid); i++) {
+        typed = await send('\x03').then(() => true, () => false)
+        if (typed) await exited(tab.pid, 500)
       }
-      if (!(await exited(tab.pid, 10_000))) {
-        orca.log(`move ${terminalId}: Ctrl+C did not stop pid ${tab.pid}; SIGTERM`)
+      if (!typed || !(await exited(tab.pid, 10_000))) {
+        orca.log(`move ${terminalId}: Ctrl+C ${typed ? 'did not stop' : 'refused for'} pid ${tab.pid}; SIGTERM`)
         sys.stop(tab.pid)
         if (!(await exited(tab.pid, 3000))) {
           throw new Error('The old Claude would not stop, so no new tab was opened.')
@@ -691,8 +693,51 @@ const activate: Activate = async (orca) => {
 
   // Serialized: the panel and an agent's `dev request` may write at once.
   let writes: Promise<unknown> = Promise.resolve()
+  const serial = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = writes.then(task)
+    writes = run.catch(() => undefined)
+    return run
+  }
+  const save = async (provider: Provider, map: Record<string, string>) => {
+    const nextAll = { ...assignments, [provider]: map }
+    await orca.storage.set('assignments', nextAll)
+    assignments = nextAll
+  }
+
+  handle('accounts.force', async ({ repo, accountId, dryRun }) => {
+    checkAccount('claude', accountId)
+    const list = await workspaces()
+    const mine = list.filter((w) => w.repo === repo && !w.remote)
+    if (mine.length === 0) throw new Error(`no local Orca workspace in repo ${repo}`)
+    // "Default" launches on the account in Orca's switcher, if one is selected.
+    const selected = selectedClaudeHome()
+    const switcher = selected
+      ? listAccounts('claude').find((a) => a.id && resolve(homeOf('claude', a.id)) === resolve(selected))?.id
+      : undefined
+    const target = accountId || switcher || ''
+    // Listed before anything is written: a failing `ps` changes nothing.
+    const tabs = (await claudeTabs())
+      .filter((t) => t.accountId !== target)
+      .flatMap((t) => {
+        const ws = workspaceAt(list, t.path)
+        return ws && mine.includes(ws)
+          ? [{ terminalId: t.terminalId, title: `${ws.name}: ${t.name || 'Claude'}` }]
+          : []
+      })
+    if (!dryRun) {
+      await serial(async () => {
+        const map = { ...assignments.claude }
+        for (const w of mine) delete map[w.path]
+        if (accountId) map[REPO + repo] = accountId
+        else delete map[REPO + repo]
+        await save('claude', map)
+      })
+    }
+    return { accountId: target || null, tabs }
+  })
+
   handle('accounts.assign', ({ provider, path, repo, accountId }) => {
-    const run = writes.then(async () => {
+    return serial(async () => {
       if (!PROVIDERS.includes(provider)) throw new Error(`unknown provider ${provider}`)
       const key = repo ? REPO + repo : path
       if (!key) throw new Error('accounts.assign needs path or repo')
@@ -708,13 +753,9 @@ const activate: Activate = async (orca) => {
       const map = { ...assignments[provider] }
       if (accountId) map[key] = accountId
       else delete map[key]
-      const nextAll = { ...assignments, [provider]: map }
-      await orca.storage.set('assignments', nextAll)
-      assignments = nextAll
+      await save(provider, map)
       return { ok: true as const }
     })
-    writes = run.catch(() => undefined)
-    return run
   })
 }
 

@@ -418,3 +418,48 @@ test('a workspace of a paired server in focus: state, tabs and assign run on tha
   Object.assign(main.sys, real)
   await worker.deactivate()
 })
+
+test('force: lists only tabs on another account, clears workspace picks, moves an unfocused tab', async () => {
+  const main = await import('./main')
+  writeFileSync(join(home, '.claude/sessions/601.json'), JSON.stringify({ kind: 'interactive', sessionId: 's-d', cwd: wt }))
+  writeFileSync(join(data, 'claude-profiles/p1/home/sessions/602.json'), JSON.stringify({ kind: 'interactive', sessionId: 's-p', cwd: repo }))
+  const real = { ...main.sys }
+  let alive = true
+  let launched = false
+  main.sys.ps = fakePs(() => [
+    ' 601 claude ORCA_TERMINAL_HANDLE=term_old',
+    ' 602 claude ORCA_TERMINAL_HANDLE=term_same',
+    ...(launched ? [' 601 claude ORCA_TERMINAL_HANDLE=term_new'] : [])
+  ])
+  main.sys.alive = () => alive
+  main.sys.stop = () => void (alive = false)
+  let worker: Awaited<ReturnType<typeof mountWorker>>
+  const host = mockHost({
+    storage: { assignments: { claude: { [wt]: 'trusty', '/wt/a': 'trusty' }, codex: {} } },
+    results: {
+      'workspace.list': { workspaces: [...listed, entry('w1', wt)], truncated: false },
+      'statusBar.update': { ok: true },
+      'terminal.sendText': () => {
+        throw new Error('terminal is outside the active worktree')
+      },
+      'agent.launch': () => {
+        void worker.hooks.fire('agent.launch.before', launch('claude', `r::${wt}`))
+        launched = true
+        return { terminalId: 'term_new' }
+      }
+    }
+  })
+  worker = await mountWorker(main, { host })
+  const stored = async () => ((await worker.request('accounts.state', {})) as any).assignments.claude
+  const input = { repo, accountId: 'p1' }
+  const plan = { accountId: 'p1', tabs: [{ terminalId: 'term_old', title: 'w1: Claude' }] }
+  assert.deepEqual(await worker.request('accounts.force', { ...input, dryRun: true }), plan)
+  assert.deepEqual(await stored(), { [wt]: 'trusty', '/wt/a': 'trusty' })
+  assert.deepEqual(await worker.request('accounts.force', input), plan)
+  // Another repo's pick stays.
+  assert.deepEqual(await stored(), { '/wt/a': 'trusty', [`repo:${repo}`]: 'p1' })
+  assert.deepEqual(await worker.request('accounts.moveTab', { terminalId: 'term_old', accountId: 'p1' }), { terminalId: 'term_new' })
+  assert.equal(alive, false)
+  Object.assign(main.sys, real)
+  await worker.deactivate()
+})

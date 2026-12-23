@@ -80,6 +80,16 @@ to that tab's Claude process. No other tab or process is touched.
 If the new tab does not start Claude within 15 seconds, the old tab stays open and the error
 shows the `claude --resume <id>` command that continues the conversation by hand. Moving works for Claude tabs only.
 
+### Force a repo's account on all its sessions
+
+Under **Claude**, pick the account in **Account for the whole repo**, then press **Force on all
+sessions…** and confirm. The plugin clears the workspace-only Claude picks in that repo and moves,
+one at a time, every running Claude tab of the repo that is on another account. Tabs already on the
+account are not touched.
+
+Orca lets a plugin type only into the focused workspace, so tabs elsewhere are stopped with SIGTERM
+and their old, now empty shell tab stays open for you to close. Codex tabs are not moved.
+
 ### See which account your tabs use
 
 The status bar item shows the account of every Claude tab in the focused workspace, for example
@@ -163,7 +173,7 @@ Orca gives plugins no hook for these, so they use Orca's own account setting:
 Linux: Orca's folder is `$XDG_CONFIG_HOME/orca` (`~/.config/orca`). `ORCA_USER_DATA_PATH`, when set,
 overrides it. A paired Orca server (a client machine connected to it) runs the hook and this plugin
 itself, so install the plugin on the server; launches the client starts there use the assigned
-account. Move and the prompt of New tab need the workspace to be focused on the server's own window.
+account. The prompt of New tab needs the workspace to be focused on the server's own window.
 
 To use the panel from the client: load this plugin on the client too (`orca plugin dev load .`).
 With a server workspace in focus, the panel shows and edits the server's accounts, assignments and
