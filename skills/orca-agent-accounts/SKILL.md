@@ -149,7 +149,7 @@ Then run `moveTab` for each returned tab with the returned `accountId`, one at a
 | `… continue it with: claude --resume <id>` | The old Claude stopped but the new tab failed. Give the person that command |
 | `… is on another host` | SSH and WSL workspaces are not supported |
 | `terminal is outside the active worktree` | The New tab prompt needs the workspace focused on this Orca (on a paired server, its own window). Move outside it stops Claude with SIGTERM and leaves the old shell tab open |
-| `unknown_method` | The plugin is older than this manual; check `orca plugin list` for 0.2.0 or later |
+| `unknown_method` | The plugin is older than this manual; check `orca plugin list` for 0.2.0 or later (`accounts.force`: 0.4.0) |
 
 ## 6. Limits
 
